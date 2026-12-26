@@ -38,7 +38,8 @@ class PolBeam
         
         /* returns nside parameter. */
         int get_nside() const;
-        /* returns number of pixels in the beam. */
+        /* returns number of pixels stored per beam: the first ones of a map in
+         * RING order, up to rhoMax. It is the whole sphere only by default. */
         int get_npixels() const;
         /* return 'a' or 'b' if only one detector is on, 'p' for both on. */
         char get_psb_mode() const;
@@ -71,6 +72,8 @@ class PolBeam
         Healpix_Base hpxBase;
         
     private:
+        /* integral of the interpolated beam up to rhoMax. */
+        double solid_angle(const float* beam) const;
         /* indicates if buffers are allocated. */
         bool buffersOK;
         /* size (in bytes) of a single beam. */

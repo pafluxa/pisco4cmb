@@ -34,6 +34,12 @@ configuration file to write somewhere else.
 
 This version only makes elliptical Gaussian beams without cross-pol. The engine itself uses the full
 I, Q and U beams, so it will also take beams loaded with `PolBeam::load_beam_data_from_txt`.
+
+`PolBeam` only stores the beam up to its extension (`rhoMax`), so fine beams are cheap: NSIDE 8192 up to 1.2
+degrees takes 3 MB, instead of 26 GB for the whole sphere. Use them. The beam is interpolated, and that is
+usually what limits the accuracy: for a 30 arcmin beam on a NSIDE 1024 sky, going from NSIDE 2048 to 8192
+reduces the error in polarization from 1.5e-3 to 2e-4 of the signal. `PolBeam::normalize` makes the integral of
+the interpolated beam up to `rhoMax` equal to 1. Power beyond `rhoMax` does not count.
 The number of threads is set with `OMP_NUM_THREADS`.
 
 ## Streaming matrix R

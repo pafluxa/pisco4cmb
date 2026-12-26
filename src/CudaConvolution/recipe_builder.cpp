@@ -91,20 +91,3 @@ std::vector<rotation::Ring<float> > ring_table(const Healpix_Base& beam)
     }
     return table;
 }
-
-int beam_pixels_within(const Healpix_Base& beam, double rhoMax)
-{
-    // first ring beyond rhoMax, plus one more in case of rounding
-    const int last = 4 * beam.Nside() - 1;
-    int beyond = 0;
-    for(int ring = 1; ring <= last && beyond < 2; ring++)
-    {
-        int start, length;
-        double theta;
-        bool shifted;
-        beam.get_ring_info2(ring, start, length, theta, shifted);
-        beyond += theta > rhoMax;
-        if(beyond == 2) { return start + length; }
-    }
-    return beam.Npix();
-}

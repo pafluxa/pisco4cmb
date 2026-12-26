@@ -261,7 +261,15 @@ void ConvolutionEngine::create_matrix(void)
 void ConvolutionEngine::beam_to_cuspvec(PolBeam* beam) {
     size_t beamBufferSize; 
     /* size (in bytes) of buffer to be copied. */
-    beamBufferSize = sizeof(float) * nbpix;
+    beamBufferSize = sizeof(float) * std::min(nbpix, beam->get_npixels());
+    /* PolBeam only stores pixels up to rhoMax: set the rest to zero. */
+    float* deviceBeams[8] = {
+        dev_beamIa, dev_beamQa, dev_beamUa, dev_beamVa,
+        dev_beamIb, dev_beamQb, dev_beamUb, dev_beamVb};
+    for(int i = 0; i < 8; i++)
+    {
+        CATCH_CUDA(cudaMemset(deviceBeams[i], 0, sizeof(float) * nbpix))
+    }
     /* copy data to device for detector a. */
     CATCH_CUDA(
         cudaMemcpy(dev_beamIa, beam->get_I_beam('a'), beamBufferSize, cudaMemcpyHostToDevice))

@@ -44,7 +44,7 @@ static void run(int nsideSky, int nsideBeam, double rhoMax, double limitChi)
     // memory checkers can tell if that is not enough
     const std::vector<rotation::Ring<float> > rings = ring_table(c.beam.hpxBase);
     const std::vector<Vec4> skyAngles = sky_angles_table(c.sky.hpxBase);
-    const int beamPixels = beam_pixels_within(c.beam.hpxBase, rhoMax);
+    const int beamPixels = c.beam.get_npixels();
     std::vector<Vec4> sky(c.sky.get_npixels()), beamA(beamPixels), beamB(beamPixels);
     for(size_t i = 0; i < sky.size(); i++) {
         const Vec4 v = {c.sky.get_I()[i], c.sky.get_Q()[i], c.sky.get_U()[i], 0};

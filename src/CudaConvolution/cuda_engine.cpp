@@ -274,7 +274,7 @@ CudaEngine::Impl::Impl(const Sky& s, const PolBeam& beam, const Options& o)
     rings.upload(ring_table(beam.hpxBase));
     skyAngles.upload(sky_angles_table(s.hpxBase));
     sky.upload(three_columns(s.get_I(), s.get_Q(), s.get_U(), s.get_npixels()));
-    beamPixels = beam_pixels_within(beam.hpxBase, beam.get_rho_max());
+    beamPixels = beam.get_npixels();
     const float* c[6] = {
         beam.get_I_beam('a'), beam.get_Q_beam('a'), beam.get_U_beam('a'),
         beam.get_I_beam('b'), beam.get_Q_beam('b'), beam.get_U_beam('b')};

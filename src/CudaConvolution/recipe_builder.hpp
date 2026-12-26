@@ -46,8 +46,4 @@ std::vector<Vec4> sky_angles_table(const Healpix_Base& sky);
 /* Rings of the beam. Entry i is ring i, entry 0 is not used */
 std::vector<rotation::Ring<float> > ring_table(const Healpix_Base& beam);
 
-/* Number of beam pixels, starting from the beam center, that are needed to
- * interpolate the beam up to a distance rhoMax. The rest is never read. */
-int beam_pixels_within(const Healpix_Base& beam, double rhoMax);
-
 #endif
