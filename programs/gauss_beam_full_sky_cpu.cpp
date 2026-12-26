@@ -10,6 +10,10 @@
  *       StreamingEngine::Options).
  *   "r_method" (optional, streaming only): how to build R. "reference"
  *       (default), "fast" or "fast_single".
+ *
+ * If compiled with PISCO_CUDA, "engine" can also be "cuda", which builds R on
+ * the GPU. It takes "gpu", "slots", "recipe_threads", "max_rows" and
+ * "cusparse" (see CudaEngine::Options).
  */
 #include <chrono>
 #include <cmath>
@@ -26,6 +30,9 @@
 #include <Mapper/mapper.hpp>
 #include <Convolution/convolution_engine_cpu.hpp>
 #include <Convolution/streaming_engine.hpp>
+#ifdef PISCO_CUDA
+#include <CudaConvolution/cuda_engine.hpp>
+#endif
 
 #include "json.hpp"
 using json = nlohmann::json;
@@ -95,6 +102,32 @@ static void run_streaming(
               << t.batchSamples << " samples" << std::endl;
 }
 
+#ifdef PISCO_CUDA
+static void run_cuda(
+    const json& config,
+    const Sky& sky, const PolBeam& beam, Scanning& scan, float* a, float* b)
+{
+    CudaEngine::Options options;
+    options.gpu = config.value("gpu", options.gpu);
+    options.slots = config.value("slots", options.slots);
+    options.recipeThreads = config.value("recipe_threads", options.recipeThreads);
+    options.maxRows = config.value("max_rows", options.maxRows);
+    options.cusparse = config.value("cusparse", options.cusparse);
+
+    CudaEngine engine(sky, beam, options);
+    const CudaEngine::Stats t = engine.convolve(
+        scan.size(), scan.get_ra_ptr(), scan.get_dec_ptr(), scan.get_pa_ptr(), a, b);
+    std::cerr << scan.size() << " samples in " << t.wall << " s, "
+              << scan.size() / t.wall << " samples/sec, in batches of "
+              << t.batchSamples << std::endl
+              << "seconds of each stage (they overlap): recipe " << t.recipes
+              << ", copy " << t.copy << ", build R " << t.build
+              << ", multiply " << t.multiply << std::endl
+              << "sent to the GPU: " << t.bytes / 1e9 << " GB, instead of "
+              << 44 * t.rows / 1e9 << " GB of R" << std::endl;
+}
+#endif
+
 static void run(const char* configPath)
 {
     std::ifstream configFile(configPath);
@@ -110,7 +143,11 @@ static void run(const char* configPath)
     const double rhoMax = config.value("rho_max_deg", 0.2 / DEG2RAD) * DEG2RAD;
 
     const std::string engine = config.value("engine", std::string("matrix_free"));
-    if(engine != "matrix_free" && engine != "streaming") {
+    bool known = engine == "matrix_free" || engine == "streaming";
+#ifdef PISCO_CUDA
+    known = known || engine == "cuda";
+#endif
+    if(!known) {
         throw std::runtime_error("Unknown engine: " + engine);
     }
 
@@ -142,6 +179,11 @@ static void run(const char* configPath)
     if(engine == "streaming") {
         run_streaming(config, sky, beam, scan, a.data(), b.data());
     }
+#ifdef PISCO_CUDA
+    else if(engine == "cuda") {
+        run_cuda(config, sky, beam, scan, a.data(), b.data());
+    }
+#endif
     else {
         run_matrix_free(sky, beam, scan, a.data(), b.data());
     }

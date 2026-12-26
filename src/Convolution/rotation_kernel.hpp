@@ -1,20 +1,9 @@
 /*
  * rotation_kernel.hpp
  *
- * Fast computation of the rows of R that belong to one sample. Gives the same
- * as SphericalTransformations::rho_sigma_chi_pix (Mike Brewer) followed by
- * Healpix_Base::get_interpol, written so that the compiler can vectorize it:
- *
- *  - Position in the beam. The unit vector of the sky pixel is projected on
- *    the 3 axes of the antenna basis. This replaces acos and 2 atan2.
- *
- *  - Polarization angle. Ludwig's 3rd definition is the same as moving the
- *    co-polarization vector along the great circle from the beam center to
- *    the pixel. Doing that with vectors gives cos(2 chi) and sin(2 chi)
- *    without computing any angle. It has no singularity at the beam center.
- *
- *  - Interpolation. Same algorithm as HEALPix (RING ordering), using tables
- *    for the properties of the rings and polynomials for the arctangents.
+ * Fast computation of the rows of R that belong to one sample. The math is in
+ * rotation_math.hpp. Here it is applied to many pixels at once, using tables
+ * for the properties of the rings, in a way that the compiler can vectorize.
  *
  * Everything works in single and double precision (type T).
  */

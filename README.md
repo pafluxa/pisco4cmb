@@ -59,3 +59,24 @@ vectorized code is compiled for the CPU of the machine doing the build. Use `-DP
 choose another one (any value of `-march`), or to leave it empty if it must run on any CPU.
 
 The position angle of the reference version must be between -2 pi and 2 pi.
+
+# Building R on the GPU
+Everything in the CPU-only version, plus an engine that builds matrix R on the GPU, in single precision (see
+`src/CudaConvolution/cuda_engine.hpp`). The CPU only finds which sky pixels are inside the beam, so R never
+goes through the PCIe bus. It needs CUDA and CMake 3.18 or newer, besides the dependencies of the CPU-only
+version, but not MKL:
+
+    cmake -S . -B build -DPISCO_CUDA=ON
+    cmake --build build -j
+    ctest --test-dir build --output-on-failure
+    ./build/bench_cuda.x 512 2048 20
+
+With CMake 3.24 or newer this compiles for the GPUs of the machine. Otherwise, or to choose others, add
+`-DCMAKE_CUDA_ARCHITECTURES=86` (that is a RTX 3080). CUDA 13 cannot compile for Pascal GPUs, such as the
+Tesla P40 (61), so those need CUDA 12.
+
+`bench_cuda.x` takes NSIDE of the sky, NSIDE of the beam, radius of the beam in degrees, and GPU number. It
+tries our own kernel and cuSPARSE, with one batch at a time to measure each stage, and then with three. To use
+the engine in `gauss_beam_full_sky_cpu.x`, add this to the configuration file:
+
+    "engine": "cuda", "cusparse": false

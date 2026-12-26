@@ -10,7 +10,9 @@ set(CMAKE_DISABLE_SOURCE_CHANGES ON)
 
 # build only the CPU engine: does not need CUDA, MKL nor oneAPI
 option(PISCO_CPU_ONLY "Build the CPU-only engine" OFF)
-if(PISCO_CPU_ONLY)
+# also build the engine that makes R on the GPU. Needs CUDA, but not MKL
+option(PISCO_CUDA "Build the CPU engines, plus src/CudaConvolution" OFF)
+if(PISCO_CPU_ONLY OR PISCO_CUDA)
     include(cmake_modules/PiscoCPU.cmake)
     return()
 endif()
