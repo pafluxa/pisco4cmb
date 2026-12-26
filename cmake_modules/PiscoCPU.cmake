@@ -1,5 +1,5 @@
 # CPU-only build of PISCO, included from the main CMakeLists.txt when
-# PISCO_CPU_ONLY is ON. Needs: a C++ compiler, HEALPix C++ and LAPACKE.
+# PISCO_CPU_ONLY is ON. Needs: a C++ compiler, HEALPix C++, LAPACKE and Eigen.
 # OpenMP is optional, but without it only one core is used.
 project(pisco LANGUAGES CXX VERSION 0.2
         DESCRIPTION "Compiles PIxel Space COnvolution library (CPU only).")
@@ -21,6 +21,8 @@ foreach(v HEALPIX_INCLUDE_DIR HEALPIX_LIBRARY LAPACKE_INCLUDE_DIR LAPACKE_LIBRAR
     endif()
 endforeach()
 find_package(OpenMP)
+find_package(Threads REQUIRED)
+find_package(Eigen3 REQUIRED NO_MODULE)
 
 add_library(pisco_cpu STATIC
     src/Sky/sky.cpp
@@ -28,10 +30,15 @@ add_library(pisco_cpu STATIC
     src/Mapper/mapper.cpp
     src/Polbeam/polbeam.cpp
     src/Sphtrigo/sphtrigo.cpp
-    src/Convolution/convolution_engine_cpu.cpp)
-target_compile_definitions(pisco_cpu PUBLIC PISCO_CPU_ONLY)
+    src/Convolution/convolution_engine_cpu.cpp
+    src/Convolution/rotation_batch.cpp
+    src/Convolution/beam_sky_multiplier.cpp
+    src/Convolution/streaming_engine.cpp)
+# the streaming engine has its own threads, Eigen must not add more of them
+target_compile_definitions(pisco_cpu PUBLIC PISCO_CPU_ONLY EIGEN_DONT_PARALLELIZE)
 target_include_directories(pisco_cpu PUBLIC src/ ${HEALPIX_INCLUDE_DIR} ${LAPACKE_INCLUDE_DIR})
-target_link_libraries(pisco_cpu PUBLIC ${HEALPIX_LIBRARY} ${LAPACKE_LIBRARY})
+target_link_libraries(pisco_cpu PUBLIC
+    ${HEALPIX_LIBRARY} ${LAPACKE_LIBRARY} Eigen3::Eigen Threads::Threads)
 if(OpenMP_CXX_FOUND)
     target_link_libraries(pisco_cpu PUBLIC OpenMP::OpenMP_CXX)
 endif()
@@ -43,3 +50,6 @@ enable_testing()
 add_executable(test_cpu_engine.x tests/test_cpu_engine.cpp)
 target_link_libraries(test_cpu_engine.x pisco_cpu)
 add_test(NAME cpu_engine COMMAND test_cpu_engine.x)
+add_executable(test_streaming_engine.x tests/test_streaming_engine.cpp)
+target_link_libraries(test_streaming_engine.x pisco_cpu)
+add_test(NAME streaming_engine COMMAND test_streaming_engine.x)

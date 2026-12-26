@@ -4,6 +4,10 @@
  * data of detector a. Takes the same JSON configuration file, plus
  *
  *   "rho_max_deg" (optional): beam extension, in degrees. Default: 0.2 rad.
+ *   "engine" (optional): "matrix_free" (default) or "streaming". The latter
+ *       streams matrix R from builder to multiplier threads, and also takes
+ *       "builders", "multipliers", "batch_samples" and "batches" (see
+ *       StreamingEngine::Options).
  */
 #include <chrono>
 #include <cmath>
@@ -19,6 +23,7 @@
 #include <Scanning/scanning.hpp>
 #include <Mapper/mapper.hpp>
 #include <Convolution/convolution_engine_cpu.hpp>
+#include <Convolution/streaming_engine.hpp>
 
 #include "json.hpp"
 using json = nlohmann::json;
@@ -28,6 +33,56 @@ static const double DEG2RAD = M_PI / 180.0;
 static double seconds_since(std::chrono::steady_clock::time_point t)
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+}
+
+static void run_matrix_free(
+    const Sky& sky, const PolBeam& beam, Scanning& scan, float* a, float* b)
+{
+    ConvolutionEngineCPU engine(sky, beam);
+    // convolve in chunks, only to be able to report progress
+    const long chunk = 65536;
+    auto start = std::chrono::steady_clock::now();
+    for(long s = 0; s < scan.size(); s += chunk)
+    {
+        const long n = std::min(chunk, scan.size() - s);
+        engine.convolve(n,
+            scan.get_ra_ptr() + s, scan.get_dec_ptr() + s, scan.get_pa_ptr() + s,
+            a + s, b + s);
+        const double rate = (s + n) / seconds_since(start);
+        std::cerr << s + n << " / " << scan.size() << " samples, "
+                  << rate << " samples/sec, "
+                  << (scan.size() - s - n) / rate << " seconds left" << std::endl;
+    }
+}
+
+static void run_streaming(
+    const json& config,
+    const Sky& sky, const PolBeam& beam, Scanning& scan, float* a, float* b)
+{
+    StreamingEngine::Options options;
+    options.builders = config.value("builders", options.builders);
+    options.multipliers = config.value("multipliers", options.multipliers);
+    options.batchSamples = config.value("batch_samples", options.batchSamples);
+    options.batches = config.value("batches", options.batches);
+
+    const RotationBuilder builder(sky.get_nside(), beam.get_nside(), beam.get_rho_max());
+    const BeamSkyMultiplier multiplier(sky, beam);
+    const StreamingEngine::Stats t = StreamingEngine(builder, multiplier).convolve(
+        scan.size(), scan.get_ra_ptr(), scan.get_dec_ptr(), scan.get_pa_ptr(),
+        a, b, options);
+
+    std::cerr << scan.size() << " samples in " << t.wall << " s, "
+              << scan.size() / t.wall << " samples/sec" << std::endl
+              << "builders:    " << t.builders << ", busy "
+              << 100 * t.building / (t.wall * t.builders) << "%, "
+              << scan.size() / t.building << " samples/sec each" << std::endl
+              << "multipliers: " << t.multipliers << ", busy "
+              << 100 * t.multiplying / (t.wall * t.multipliers) << "%, "
+              << scan.size() / t.multiplying << " samples/sec each" << std::endl
+              << "stream of R: " << t.bytes / 1e9 << " GB, "
+              << t.bytes / scan.size() / 1e3 << " kB per sample, "
+              << t.bytes / t.wall / 1e9 << " GB/s, in batches of "
+              << t.batchSamples << " samples" << std::endl;
 }
 
 static void run(const char* configPath)
@@ -43,6 +98,11 @@ static void run(const char* configPath)
     const int nsideMap = config.at("nside_output_map");
     const std::string outputPath = config.at("output_map_path");
     const double rhoMax = config.value("rho_max_deg", 0.2 / DEG2RAD) * DEG2RAD;
+
+    const std::string engine = config.value("engine", std::string("matrix_free"));
+    if(engine != "matrix_free" && engine != "streaming") {
+        throw std::runtime_error("Unknown engine: " + engine);
+    }
 
     // open the output now: better to fail here than after the convolution
     std::ofstream output(outputPath);
@@ -69,20 +129,11 @@ static void run(const char* configPath)
         config.at("dpa").get<double>() * DEG2RAD);
 
     std::vector<float> a(scan.size()), b(scan.size());
-    ConvolutionEngineCPU engine(sky, beam);
-    // convolve in chunks, only to be able to report progress
-    const long chunk = 65536;
-    auto start = std::chrono::steady_clock::now();
-    for(long s = 0; s < scan.size(); s += chunk)
-    {
-        const long n = std::min(chunk, scan.size() - s);
-        engine.convolve(n,
-            scan.get_ra_ptr() + s, scan.get_dec_ptr() + s, scan.get_pa_ptr() + s,
-            a.data() + s, b.data() + s);
-        const double rate = (s + n) / seconds_since(start);
-        std::cerr << s + n << " / " << scan.size() << " samples, "
-                  << rate << " samples/sec, "
-                  << (scan.size() - s - n) / rate << " seconds left" << std::endl;
+    if(engine == "streaming") {
+        run_streaming(config, sky, beam, scan, a.data(), b.data());
+    }
+    else {
+        run_matrix_free(sky, beam, scan, a.data(), b.data());
     }
 
     Mapper mapper(nsideMap);

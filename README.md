@@ -17,10 +17,10 @@ post an issue on the repository.
 I did implement a new formalism though, that should count as progress :D
 
 # CPU-only version
-Runs the full-sky example without CUDA, MKL or oneAPI. It needs a C++ compiler, CMake, HEALPix C++
-and LAPACKE. On Ubuntu:
+Runs the full-sky example without CUDA, MKL or oneAPI. It needs a C++ compiler, CMake, HEALPix C++,
+LAPACKE and Eigen. On Ubuntu:
 
-    sudo apt install g++ cmake libhealpix-cxx-dev liblapacke-dev
+    sudo apt install g++ cmake libhealpix-cxx-dev liblapacke-dev libeigen3-dev
 
 Build, test and run from the root of the repository:
 
@@ -35,3 +35,15 @@ configuration file to write somewhere else.
 This version only makes elliptical Gaussian beams without cross-pol. The engine itself uses the full
 I, Q and U beams, so it will also take beams loaded with `PolBeam::load_beam_data_from_txt`.
 The number of threads is set with `OMP_NUM_THREADS`.
+
+## Streaming matrix R
+By default no matrix is stored. Adding this to the configuration file uses the sparse matrix formalism
+instead (see `src/Convolution/streaming_engine.hpp`):
+
+    "engine": "streaming", "builders": 8, "multipliers": 3
+
+Builder threads write batches of R directly in CSR format (see `src/Convolution/rotation_batch.hpp`) and
+pass them through a bounded queue to multiplier threads, which compute "R times beam, dot sky" using Eigen.
+Batches carry everything that depends on the pointing, and nothing about the beam nor the sky. How busy each
+kind of thread was, and the size of the stream, are printed at the end. Use them to choose the number of
+threads.
