@@ -47,3 +47,15 @@ pass them through a bounded queue to multiplier threads, which compute "R times 
 Batches carry everything that depends on the pointing, and nothing about the beam nor the sky. How busy each
 kind of thread was, and the size of the stream, are printed at the end. Use them to choose the number of
 threads.
+
+By default R is built with `rho_sigma_chi_pix` and HEALPix, one row at a time. There is also a vectorized
+version of both (see `src/Convolution/rotation_kernel.hpp`), in double and in single precision:
+
+    "r_method": "fast"
+    "r_method": "fast_single"
+
+`./build/bench_rotation.x` tells how many samples per second a single core gets with each of them. The
+vectorized code is compiled for the CPU of the machine doing the build. Use `-DPISCO_KERNEL_ARCH=` to
+choose another one (any value of `-march`), or to leave it empty if it must run on any CPU.
+
+The position angle of the reference version must be between -2 pi and 2 pi.

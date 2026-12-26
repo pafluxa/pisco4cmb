@@ -29,6 +29,8 @@
 
 #include <healpix_base.h>
 
+#include "rotation_kernel.hpp"
+
 struct RotationBatch
 {
     /* index of the first sample in the whole stream */
@@ -57,7 +59,14 @@ struct RotationBatch
 class RotationBuilder
 {
     public:
-        RotationBuilder(int nsideSky, int nsideBeam, double rhoMax);
+        enum Method
+        {
+            REFERENCE,      // rho_sigma_chi_pix and Healpix_Base::get_interpol
+            FAST_DOUBLE,    // rotation_kernel, in double precision
+            FAST_SINGLE     // rotation_kernel, in single precision
+        };
+
+        RotationBuilder(int nsideSky, int nsideBeam, double rhoMax, Method method = REFERENCE);
 
         /* angles in radians. Memory already owned by the batch is re-used. */
         void build(
@@ -70,6 +79,27 @@ class RotationBuilder
         int beam_pixels() const { return hpxBeam.Npix(); }
 
     private:
+        /* what rotation_kernel needs, in the precision in use */
+        template <typename T>
+        struct FastTables
+        {
+            RingTables<T> rings;
+            SkyPixels<T> sky;
+        };
+
+        template <typename T>
+        void fill_tables(FastTables<T>& tables) const;
+        void fill_reference(
+            double ra, double dec, double psi, int row, RotationBatch& batch) const;
+        template <typename T>
+        void fill_fast(
+            const FastTables<T>& tables, int nSamples,
+            const float* ra, const float* dec, const float* psi,
+            RotationBatch& batch) const;
+
+        Method method;
+        FastTables<float> single;
+        FastTables<double> dbl;
         Healpix_Base hpxSky;
         Healpix_Base hpxBeam;
         double rhoMax;

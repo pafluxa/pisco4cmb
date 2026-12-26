@@ -8,6 +8,8 @@
  *       streams matrix R from builder to multiplier threads, and also takes
  *       "builders", "multipliers", "batch_samples" and "batches" (see
  *       StreamingEngine::Options).
+ *   "r_method" (optional, streaming only): how to build R. "reference"
+ *       (default), "fast" or "fast_single".
  */
 #include <chrono>
 #include <cmath>
@@ -65,7 +67,15 @@ static void run_streaming(
     options.batchSamples = config.value("batch_samples", options.batchSamples);
     options.batches = config.value("batches", options.batches);
 
-    const RotationBuilder builder(sky.get_nside(), beam.get_nside(), beam.get_rho_max());
+    const std::string name = config.value("r_method", std::string("reference"));
+    RotationBuilder::Method method;
+    if(name == "reference") { method = RotationBuilder::REFERENCE; }
+    else if(name == "fast") { method = RotationBuilder::FAST_DOUBLE; }
+    else if(name == "fast_single") { method = RotationBuilder::FAST_SINGLE; }
+    else { throw std::runtime_error("Unknown r_method: " + name); }
+
+    const RotationBuilder builder(
+        sky.get_nside(), beam.get_nside(), beam.get_rho_max(), method);
     const BeamSkyMultiplier multiplier(sky, beam);
     const StreamingEngine::Stats t = StreamingEngine(builder, multiplier).convolve(
         scan.size(), scan.get_ra_ptr(), scan.get_dec_ptr(), scan.get_pa_ptr(),

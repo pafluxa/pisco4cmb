@@ -32,8 +32,22 @@ add_library(pisco_cpu STATIC
     src/Sphtrigo/sphtrigo.cpp
     src/Convolution/convolution_engine_cpu.cpp
     src/Convolution/rotation_batch.cpp
+    src/Convolution/rotation_kernel.cpp
     src/Convolution/beam_sky_multiplier.cpp
     src/Convolution/streaming_engine.cpp)
+# rotation_kernel is written to be vectorized. Only that file is tuned for a CPU:
+# "native" is the machine doing the build, and an empty string is any CPU
+set(PISCO_KERNEL_ARCH "native" CACHE STRING "Value of -march used for rotation_kernel.cpp")
+set(KERNEL_FLAGS "-O3 -fno-math-errno -fno-trapping-math")
+if(PISCO_KERNEL_ARCH)
+    set(KERNEL_FLAGS "${KERNEL_FLAGS} -march=${PISCO_KERNEL_ARCH}")
+endif()
+if(OpenMP_CXX_FOUND)
+    set(KERNEL_FLAGS "${KERNEL_FLAGS} ${OpenMP_CXX_FLAGS}")
+endif()
+set_source_files_properties(src/Convolution/rotation_kernel.cpp
+    PROPERTIES COMPILE_FLAGS "${KERNEL_FLAGS}")
+
 # the streaming engine has its own threads, Eigen must not add more of them
 target_compile_definitions(pisco_cpu PUBLIC PISCO_CPU_ONLY EIGEN_DONT_PARALLELIZE)
 target_include_directories(pisco_cpu PUBLIC src/ ${HEALPIX_INCLUDE_DIR} ${LAPACKE_INCLUDE_DIR})
@@ -53,3 +67,10 @@ add_test(NAME cpu_engine COMMAND test_cpu_engine.x)
 add_executable(test_streaming_engine.x tests/test_streaming_engine.cpp)
 target_link_libraries(test_streaming_engine.x pisco_cpu)
 add_test(NAME streaming_engine COMMAND test_streaming_engine.x)
+add_executable(test_rotation_kernel.x tests/test_rotation_kernel.cpp)
+target_link_libraries(test_rotation_kernel.x pisco_cpu)
+add_test(NAME rotation_kernel COMMAND test_rotation_kernel.x)
+
+# speed of the ways of building R, using a single core
+add_executable(bench_rotation.x programs/bench_rotation.cpp)
+target_link_libraries(bench_rotation.x pisco_cpu)
