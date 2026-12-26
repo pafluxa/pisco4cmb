@@ -1,0 +1,45 @@
+# CPU-only build of PISCO, included from the main CMakeLists.txt when
+# PISCO_CPU_ONLY is ON. Needs: a C++ compiler, HEALPix C++ and LAPACKE.
+# OpenMP is optional, but without it only one core is used.
+project(pisco LANGUAGES CXX VERSION 0.2
+        DESCRIPTION "Compiles PIxel Space COnvolution library (CPU only).")
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+find_path(HEALPIX_INCLUDE_DIR healpix_base.h
+    PATHS ~/.local/include PATH_SUFFIXES healpix_cxx)
+find_library(HEALPIX_LIBRARY healpix_cxx PATHS ~/.local/lib)
+find_path(LAPACKE_INCLUDE_DIR lapacke.h PATH_SUFFIXES lapacke openblas)
+find_library(LAPACKE_LIBRARY NAMES lapacke openblas)
+foreach(v HEALPIX_INCLUDE_DIR HEALPIX_LIBRARY LAPACKE_INCLUDE_DIR LAPACKE_LIBRARY)
+    if(NOT ${v})
+        message(FATAL_ERROR "${v} not found. Set it with -D${v}=<path>")
+    endif()
+endforeach()
+find_package(OpenMP)
+
+add_library(pisco_cpu STATIC
+    src/Sky/sky.cpp
+    src/Scanning/scanning.cpp
+    src/Mapper/mapper.cpp
+    src/Polbeam/polbeam.cpp
+    src/Sphtrigo/sphtrigo.cpp
+    src/Convolution/convolution_engine_cpu.cpp)
+target_compile_definitions(pisco_cpu PUBLIC PISCO_CPU_ONLY)
+target_include_directories(pisco_cpu PUBLIC src/ ${HEALPIX_INCLUDE_DIR} ${LAPACKE_INCLUDE_DIR})
+target_link_libraries(pisco_cpu PUBLIC ${HEALPIX_LIBRARY} ${LAPACKE_LIBRARY})
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(pisco_cpu PUBLIC OpenMP::OpenMP_CXX)
+endif()
+
+add_executable(gauss_beam_full_sky_cpu.x programs/gauss_beam_full_sky_cpu.cpp)
+target_link_libraries(gauss_beam_full_sky_cpu.x pisco_cpu)
+
+enable_testing()
+add_executable(test_cpu_engine.x tests/test_cpu_engine.cpp)
+target_link_libraries(test_cpu_engine.x pisco_cpu)
+add_test(NAME cpu_engine COMMAND test_cpu_engine.x)

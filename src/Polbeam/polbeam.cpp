@@ -2,6 +2,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 #include "polbeam.hpp"
 

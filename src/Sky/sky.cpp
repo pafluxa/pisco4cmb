@@ -2,6 +2,9 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
 #include <string.h>
 
 #include <healpix_base.h>
@@ -12,6 +15,8 @@ Sky::Sky(int _nside) : hpxBase(_nside, RING, SET_NSIDE)
     nside = _nside;
     nPixels = 12 * nside * nside;
     skyBufferSize = nPixels * sizeof(float);
+    buffersOK = false;
+    I = Q = U = V = NULL;
 } 
 
 Sky::~Sky(void)
@@ -118,6 +123,12 @@ void Sky::load_sky_data_from_txt(std::string path)
         i++;
     }
     skyDataFile.close();
+    // a short file would leave the rest of the sky uninitialized
+    if(i != nPixels)
+    {
+        std::cerr << "[ERROR] Expected " << nPixels << " pixels, got " << i << std::endl;
+        throw std::length_error("Sky file has too few pixels. Aborting.");
+    }
 }    
 
 void Sky::make_point_source_sky(float ra0, float dec0, 

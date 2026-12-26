@@ -1,0 +1,121 @@
+/*
+ * CPU-only version of gauss_beam_simple_full_sky: convolves a sky with
+ * elliptical Gaussian beams without cross-pol, and makes a map with the
+ * data of detector a. Takes the same JSON configuration file, plus
+ *
+ *   "rho_max_deg" (optional): beam extension, in degrees. Default: 0.2 rad.
+ */
+#include <chrono>
+#include <cmath>
+#include <exception>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <Sky/sky.hpp>
+#include <Polbeam/polbeam.hpp>
+#include <Scanning/scanning.hpp>
+#include <Mapper/mapper.hpp>
+#include <Convolution/convolution_engine_cpu.hpp>
+
+#include "json.hpp"
+using json = nlohmann::json;
+
+static const double DEG2RAD = M_PI / 180.0;
+
+static double seconds_since(std::chrono::steady_clock::time_point t)
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+}
+
+static void run(const char* configPath)
+{
+    std::ifstream configFile(configPath);
+    if(!configFile) {
+        throw std::runtime_error(std::string("Could not open ") + configPath);
+    }
+    const json config = json::parse(configFile);
+
+    const int nsideSky = config.at("nside_sky");
+    const int nsideBeam = config.at("nside_beam");
+    const int nsideMap = config.at("nside_output_map");
+    const std::string outputPath = config.at("output_map_path");
+    const double rhoMax = config.value("rho_max_deg", 0.2 / DEG2RAD) * DEG2RAD;
+
+    // open the output now: better to fail here than after the convolution
+    std::ofstream output(outputPath);
+    if(!output) {
+        throw std::runtime_error("Could not write to " + outputPath);
+    }
+
+    Sky sky(nsideSky);
+    sky.allocate_buffers();
+    sky.load_sky_data_from_txt(config.at("input_sky_path").get<std::string>());
+
+    PolBeam beam(nsideBeam, rhoMax);
+    beam.allocate_buffers();
+    beam.make_unpol_gaussian_elliptical_beam(
+        'a', config.at("fwhm_x_a"), config.at("fwhm_y_a"), config.at("phi_0_a"));
+    beam.make_unpol_gaussian_elliptical_beam(
+        'b', config.at("fwhm_x_b"), config.at("fwhm_y_b"), config.at("phi_0_b"));
+    beam.normalize(nsideSky);
+
+    Scanning scan;
+    scan.make_simple_full_sky_scan(
+        nsideSky, config.at("npoints_pa"),
+        config.at("pa0").get<double>() * DEG2RAD,
+        config.at("dpa").get<double>() * DEG2RAD);
+
+    std::vector<float> a(scan.size()), b(scan.size());
+    ConvolutionEngineCPU engine(sky, beam);
+    // convolve in chunks, only to be able to report progress
+    const long chunk = 65536;
+    auto start = std::chrono::steady_clock::now();
+    for(long s = 0; s < scan.size(); s += chunk)
+    {
+        const long n = std::min(chunk, scan.size() - s);
+        engine.convolve(n,
+            scan.get_ra_ptr() + s, scan.get_dec_ptr() + s, scan.get_pa_ptr() + s,
+            a.data() + s, b.data() + s);
+        const double rate = (s + n) / seconds_since(start);
+        std::cerr << s + n << " / " << scan.size() << " samples, "
+                  << rate << " samples/sec, "
+                  << (scan.size() - s - n) / rate << " seconds left" << std::endl;
+    }
+
+    Mapper mapper(nsideMap);
+    mapper.accumulate_data(scan.size(),
+        scan.get_ra_ptr(), scan.get_dec_ptr(), scan.get_pa_ptr(), 0.0, a.data());
+    mapper.solve_map();
+
+    // samples are in units of the sky, and so is the map, whatever its NSIDE
+    for(int p = 0; p < mapper.size(); p++)
+    {
+        output << mapper.get_stokes_I()[p] << " " << mapper.get_stokes_Q()[p] << " "
+               << mapper.get_stokes_U()[p] << " " << mapper.get_hitmap()[p] << "\n";
+    }
+    output.close();
+    if(!output) {
+        throw std::runtime_error("Error while writing " + outputPath);
+    }
+    scan.free_buffers();
+    std::cerr << "Map written to " << outputPath << std::endl;
+}
+
+int main(int argc, char* argv[])
+{
+    if(argc != 2) {
+        std::cerr << "Usage: " << argv[0] << " <JSON configuration file>" << std::endl;
+        return 1;
+    }
+    try {
+        run(argv[1]);
+    }
+    catch(const std::exception& e) {
+        std::cerr << "[ERROR] " << e.what() << std::endl;
+        return 1;
+    }
+    return 0;
+}

@@ -26,7 +26,8 @@ TTi, EEi, BBi, TEi, EBi, TBi = healpy.anafast((Is, Qs, Us), pol=True)
 TTp, EEp, BBp, TEp, EBp, TBp = healpy.anafast((Ip, Qp, Up), pol=True)
 
 lmax = min(len(TTi), len(TTp))
-ell = numpy.arange(lmax) + 2
+# anafast returns multipoles starting from ell = 0
+ell = numpy.arange(lmax)
 wfuncs = wfuncs[0:lmax, ]
 
 data = pandas.DataFrame()

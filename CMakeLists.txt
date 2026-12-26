@@ -8,6 +8,13 @@ set(CMAKE_DISABLE_IN_SOURCE_BUILD ON)
 # do change/touch source code
 set(CMAKE_DISABLE_SOURCE_CHANGES ON)
 
+# build only the CPU engine: does not need CUDA, MKL nor oneAPI
+option(PISCO_CPU_ONLY "Build the CPU-only engine" OFF)
+if(PISCO_CPU_ONLY)
+    include(cmake_modules/PiscoCPU.cmake)
+    return()
+endif()
+
 project(pisco
         LANGUAGES CUDA CXX
         VERSION 0.2

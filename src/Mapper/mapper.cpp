@@ -1,8 +1,14 @@
 #include "mapper.hpp"
 #include <pointing.h>
 #include <cstring>
+#include <cstdio>
+#include <iostream>
 
+#ifdef PISCO_CPU_ONLY
+#include <lapacke.h>
+#else
 #include "mkl_lapacke.h"
+#endif
 
 Mapper::Mapper(int _nside) : hpx(_nside, RING, SET_NSIDE)
 {
@@ -18,9 +24,9 @@ Mapper::~Mapper(void)
 
 void Mapper::allocate_buffers(void)
 {
-    /* allocate accumulation matrices. */
-    AtA = (double*)malloc(sizeof(double) * nPixels * 9);
-    AtD = (double*)malloc(sizeof(double) * nPixels * 3);
+    /* allocate accumulation matrices. these must start at zero. */
+    AtA = (double*)calloc(nPixels * 9, sizeof(double));
+    AtD = (double*)calloc(nPixels * 3, sizeof(double));
     /* allocate space to solve the maps. */
 	hitsMap = (int*)malloc(sizeof(int) * nPixels);
     stokesI = (float*)malloc(sizeof(float) * nPixels);
